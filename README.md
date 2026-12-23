@@ -14,5 +14,4 @@ Open two terminal windows:
 ![vault](screenshots/vault.png)
 ![community](screenshots/community.png)
 ![stylebot](screenshots/stylebot.png)
-![fall](screenshots/fall.png)
 ![settings](screenshots/settings.png)
