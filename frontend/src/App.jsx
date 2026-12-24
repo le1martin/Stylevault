@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react'
 import { Routes, Route, useLocation } from 'react-router-dom' 
 import Navbar from './components/HomeNavbar/navbar'
-import Home from './components/Home/home'
+import Home from './components/Home/Home'
 import Login from './components/Login/Login'
 import Main from './components/Main/Main'
 import site from './assets/site.png'

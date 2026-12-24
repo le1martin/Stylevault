@@ -3,45 +3,62 @@ import { useNavigate } from 'react-router-dom';
 import './home.css';
 import { assets } from '../../assets/assets';
 
-const Home = () => {
+type PreviewCity = 'Toronto' | 'Tokyo' | 'Paris';
+
+interface WeatherPreview {
+  temp: string;
+  condition: string;
+  tag: string;
+  note: string;
+}
+
+const WEATHER_PREVIEWS: Record<PreviewCity, WeatherPreview> = {
+  Toronto: {
+    temp: '4°C',
+    condition: 'Crisp & Overcast',
+    tag: 'Winter',
+    note: 'Sub-zero structure. Anchor the silhouette with heavy wool textures, layered outerwear, and deep monochrome layering.',
+  },
+  Tokyo: {
+    temp: '14°C',
+    condition: 'Clear & Breezy',
+    tag: 'Fall',
+    note: 'A transitional study in weight. Balance clean lines with a heavy chore jacket or relaxed overshirt.',
+  },
+  Paris: {
+    temp: '21°C',
+    condition: 'Mild & Sunny',
+    tag: 'Summer',
+    note: 'Effortless breathability. Prioritize lightweight draping, open collars, and minimal hardware.',
+  },
+};
+
+const PREVIEW_CITIES = Object.keys(WEATHER_PREVIEWS) as PreviewCity[];
+
+const Home: React.FC = () => {
   const navigate = useNavigate();
-  const [copied, setCopied] = useState(false);
-  const [activePreviewCity, setActivePreviewCity] = useState('Toronto');
+  const [copied, setCopied] = useState<boolean>(false);
+  const [activePreviewCity, setActivePreviewCity] = useState<PreviewCity>('Toronto');
 
-  const weatherPreviews = {
-    Toronto: {
-      temp: '4°C',
-      condition: 'Crisp & Overcast',
-      tag: 'Winter',
-      note: 'Sub-zero structure. Anchor the silhouette with heavy wool textures, layered outerwear, and deep monochrome layering.',
-    },
-    Tokyo: {
-      temp: '14°C',
-      condition: 'Clear & Breezy',
-      tag: 'Fall',
-      note: 'A transitional study in weight. Balance clean lines with a heavy chore jacket or relaxed overshirt.',
-    },
-    Paris: {
-      temp: '21°C',
-      condition: 'Mild & Sunny',
-      tag: 'Summer',
-      note: 'Effortless breathability. Prioritize lightweight draping, open collars, and minimal hardware.',
-    },
+  const copyEmail = async (): Promise<void> => {
+    try {
+      await navigator.clipboard.writeText('stylevault@gmail.com');
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch (err: unknown) {
+      console.error('Failed to copy email:', err);
+    }
   };
 
-  const copyEmail = () => {
-    navigator.clipboard.writeText('stylevault@gmail.com');
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
-
-  const currentPreview = weatherPreviews[activePreviewCity];
+  const currentPreview = WEATHER_PREVIEWS[activePreviewCity];
 
   return (
     <div className="home-page">
-
       <nav className="home-nav">
-        <div className="nav-brand" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>
+        <div
+          className="nav-brand"
+          onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+        >
           <span className="brand-wordmark">Stylevault</span>
           <div className="nav-logo-wrap">
             <img src={assets.site} alt="Stylevault Logo" className="nav-logo-icon" />
@@ -56,15 +73,14 @@ const Home = () => {
         </div>
 
         <div className="nav-actions">
-          <button className="nav-signin" onClick={() => navigate('/login')}>
+          <button type="button" className="nav-signin" onClick={() => navigate('/login')}>
             Log In
           </button>
-          <button className="nav-cta" onClick={() => navigate('/login')}>
+          <button type="button" className="nav-cta" onClick={() => navigate('/login')}>
             Open Vault
           </button>
         </div>
       </nav>
-
 
       <header className="hero-section">
         <div className="hero-container">
@@ -82,7 +98,7 @@ const Home = () => {
             </p>
 
             <div className="hero-cta-group">
-              <button className="btn-solid" onClick={() => navigate('/login')}>
+              <button type="button" className="btn-solid" onClick={() => navigate('/login')}>
                 Start Your Wardrobe
                 <span className="arrow">→</span>
               </button>
@@ -131,7 +147,6 @@ const Home = () => {
         </div>
       </header>
 
-     
       <section id="features" className="bento-section">
         <div className="section-container">
           <div className="section-heading">
@@ -144,7 +159,6 @@ const Home = () => {
           </div>
 
           <div className="bento-grid">
-    
             <div className="bento-card bento-large">
               <div className="bento-header">
                 <span className="bento-index">VAULT</span>
@@ -164,7 +178,6 @@ const Home = () => {
               </div>
             </div>
 
-         
             <div className="bento-card">
               <div className="bento-header">
                 <span className="bento-index">COMMUNITY</span>
@@ -176,7 +189,6 @@ const Home = () => {
               </p>
             </div>
 
-   
             <div className="bento-card">
               <div className="bento-header">
                 <span className="bento-index">FILTERING</span>
@@ -191,7 +203,6 @@ const Home = () => {
         </div>
       </section>
 
-   
       <section id="stylebot" className="stylebot-showcase">
         <div className="section-container">
           <div className="stylebot-split">
@@ -207,7 +218,7 @@ const Home = () => {
               <div className="city-selector">
                 <span className="selector-label">Test Live Forecast:</span>
                 <div className="city-buttons">
-                  {Object.keys(weatherPreviews).map((city) => (
+                  {PREVIEW_CITIES.map((city) => (
                     <button
                       key={city}
                       type="button"
@@ -239,7 +250,11 @@ const Home = () => {
                 <span>
                   Suggested Vault Tag: <strong>{currentPreview.tag}</strong>
                 </span>
-                <button className="demo-jump-btn" onClick={() => navigate('/login')}>
+                <button
+                  type="button"
+                  className="demo-jump-btn"
+                  onClick={() => navigate('/login')}
+                >
                   Filter "{currentPreview.tag}" →
                 </button>
               </div>
@@ -248,7 +263,6 @@ const Home = () => {
         </div>
       </section>
 
-   
       <section id="workflow" className="workflow-section">
         <div className="section-container">
           <div className="section-heading">
@@ -286,14 +300,17 @@ const Home = () => {
         </div>
       </section>
 
-
       <footer id="contact" className="footer">
         <div className="footer-container">
           <div className="footer-cta-block">
             <span className="eyebrow dark-eyebrow">GET STARTED</span>
             <h2>Your Wardrobe, Organized.</h2>
             <p>Create your account and start building your digital lookbook in seconds.</p>
-            <button className="btn-solid light-btn" onClick={() => navigate('/login')}>
+            <button
+              type="button"
+              className="btn-solid light-btn"
+              onClick={() => navigate('/login')}
+            >
               Launch Stylevault
             </button>
           </div>

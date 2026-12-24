@@ -1,10 +1,12 @@
+import type { ActiveTab, CommunityPost, VaultItem, WeatherAdvice } from '../../types/vault';
 import React, { useState, useRef, useEffect, useLayoutEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
+import type { User } from 'firebase/auth';
+import { onAuthStateChanged, updateProfile, signOut } from 'firebase/auth';
 import './main.css';
 import { assets } from '../../assets/assets';
 import { auth } from '../../firebase';
-import { onAuthStateChanged, updateProfile, signOut } from 'firebase/auth';
 
 const API_BASE_URL = 'http://localhost:5000';
 const MAX_TAG_LENGTH = 24;
@@ -12,29 +14,45 @@ const POPOVER_WIDTH = 240;
 const POPOVER_GAP = 6;
 const VIEWPORT_MARGIN = 12;
 
-const getCurrentUserId = () => {
-  return auth.currentUser?.uid || JSON.parse(localStorage.getItem('user') || '{}').uid || null;
+interface UserProfileResponse {
+  display_name?: string;
+  avatar_url?: string;
+}
+
+const getCurrentUserId = (): string | null => {
+  const stored = JSON.parse(localStorage.getItem('user') || '{}') as { uid?: string };
+  return auth.currentUser?.uid || stored.uid || null;
 };
 
-const apiFetch = async (endpoint, options = {}) => {
+const apiFetch = async <T = unknown>(endpoint: string, options: RequestInit = {}): Promise<T> => {
   const userId = getCurrentUserId();
-  if (!userId) throw new Error("Unauthorized");
+  if (!userId) throw new Error('Unauthorized');
+
+  const headers = new Headers(options.headers);
+  headers.set('X-User-ID', userId);
 
   const res = await fetch(`${API_BASE_URL}${endpoint}`, {
     ...options,
-    headers: { ...options.headers, 'X-User-ID': userId },
+    headers,
   });
 
   if (!res.ok) throw new Error(`API Error: ${res.statusText}`);
-  return res.json();
+  return (await res.json()) as T;
 };
 
-const TagPicker = ({ tags, allTags, onChange, disabled }) => {
-  const [open, setOpen] = useState(false);
-  const [text, setText] = useState('');
-  const [pos, setPos] = useState({ top: 0, left: 0 });
-  const triggerRef = useRef(null);
-  const popoverRef = useRef(null);
+interface TagPickerProps {
+  tags: string[];
+  allTags: string[];
+  onChange: (tags: string[]) => void;
+  disabled?: boolean;
+}
+
+const TagPicker: React.FC<TagPickerProps> = ({ tags, allTags, onChange, disabled }) => {
+  const [open, setOpen] = useState<boolean>(false);
+  const [text, setText] = useState<string>('');
+  const [pos, setPos] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const popoverRef = useRef<HTMLDivElement | null>(null);
 
   const updatePosition = useCallback(() => {
     const trigger = triggerRef.current;
@@ -64,12 +82,14 @@ const TagPicker = ({ tags, allTags, onChange, disabled }) => {
   useEffect(() => {
     if (!open) return;
 
-    const onMouseDown = (e) => {
-      if (triggerRef.current?.contains(e.target) || popoverRef.current?.contains(e.target)) return;
+    const onMouseDown = (e: MouseEvent) => {
+      const target = e.target as Node | null;
+      if (triggerRef.current?.contains(target) || popoverRef.current?.contains(target)) return;
       setOpen(false);
     };
-    const onScroll = (e) => {
-      if (popoverRef.current?.contains(e.target)) return;
+    const onScroll = (e: Event) => {
+      const target = e.target as Node | null;
+      if (popoverRef.current?.contains(target)) return;
       setOpen(false);
     };
     const onResize = () => setOpen(false);
@@ -84,7 +104,7 @@ const TagPicker = ({ tags, allTags, onChange, disabled }) => {
     };
   }, [open]);
 
-  const toggleTag = (name) => {
+  const toggleTag = (name: string) => {
     onChange(tags.includes(name) ? tags.filter((t) => t !== name) : [...tags, name]);
   };
 
@@ -180,32 +200,32 @@ const TagPicker = ({ tags, allTags, onChange, disabled }) => {
   );
 };
 
-const Main = () => {
+const Main: React.FC = () => {
   const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState('vault');
-  const [images, setImages] = useState([]);
-  const [tagFilter, setTagFilter] = useState('all');
-  const [currentUser, setCurrentUser] = useState(null);
-  const fileInputRef = useRef(null);
+  const [activeTab, setActiveTab] = useState<ActiveTab>('vault');
+  const [images, setImages] = useState<VaultItem[]>([]);
+  const [tagFilter, setTagFilter] = useState<string>('all');
+  const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const [displayName, setDisplayName] = useState('');
-  const [avatarPreview, setAvatarPreview] = useState('');
-  const [avatarFile, setAvatarFile] = useState(null);
-  const [savingProfile, setSavingProfile] = useState(false);
-  const [profileMessage, setProfileMessage] = useState('');
-  const avatarInputRef = useRef(null);
+  const [displayName, setDisplayName] = useState<string>('');
+  const [avatarPreview, setAvatarPreview] = useState<string>('');
+  const [avatarFile, setAvatarFile] = useState<File | null>(null);
+  const [savingProfile, setSavingProfile] = useState<boolean>(false);
+  const [profileMessage, setProfileMessage] = useState<string>('');
+  const avatarInputRef = useRef<HTMLInputElement | null>(null);
 
-  const [communityPosts, setCommunityPosts] = useState([]);
-  const [newCaption, setNewCaption] = useState('');
-  const [postFile, setPostFile] = useState(null);
-  const [postPreview, setPostPreview] = useState('');
-  const [uploadingPost, setUploadingPost] = useState(false);
-  const communityInputRef = useRef(null);
+  const [communityPosts, setCommunityPosts] = useState<CommunityPost[]>([]);
+  const [newCaption, setNewCaption] = useState<string>('');
+  const [postFile, setPostFile] = useState<File | null>(null);
+  const [postPreview, setPostPreview] = useState<string>('');
+  const [uploadingPost, setUploadingPost] = useState<boolean>(false);
+  const communityInputRef = useRef<HTMLInputElement | null>(null);
 
   // Stylebot State
-  const [botCity, setBotCity] = useState('Toronto');
-  const [weatherData, setWeatherData] = useState(null);
-  const [botLoading, setBotLoading] = useState(false);
+  const [botCity, setBotCity] = useState<string>('Toronto');
+  const [weatherData, setWeatherData] = useState<WeatherAdvice | null>(null);
+  const [botLoading, setBotLoading] = useState<boolean>(false);
 
   const allTags = [...new Set(images.flatMap((img) => img.tags || []))].sort((a, b) =>
     a.localeCompare(b)
@@ -227,11 +247,11 @@ const Main = () => {
 
     const fetchUserProfile = async () => {
       try {
-        const profile = await apiFetch('/api/profile');
+        const profile = await apiFetch<UserProfileResponse>('/api/profile');
         if (profile.display_name) setDisplayName(profile.display_name);
         if (profile.avatar_url) setAvatarPreview(`${API_BASE_URL}${profile.avatar_url}`);
       } catch (err) {
-        console.error("Error loading user profile:", err);
+        console.error('Error loading user profile:', err);
       }
     };
 
@@ -243,10 +263,10 @@ const Main = () => {
   const fetchVaultItems = useCallback(async () => {
     if (!getCurrentUserId()) return setImages([]);
     try {
-      const data = await apiFetch('/api/vault');
+      const data = await apiFetch<VaultItem[]>('/api/vault');
       setImages(data);
     } catch (err) {
-      console.error("Error fetching vault:", err);
+      console.error('Error fetching vault:', err);
     }
   }, []);
 
@@ -254,13 +274,13 @@ const Main = () => {
     if ((activeTab === 'vault' || activeTab === 'recommendations') && currentUser) fetchVaultItems();
   }, [activeTab, currentUser, fetchVaultItems]);
 
-  const uploadImagesToBackend = async (fileArray) => {
+  const uploadImagesToBackend = async (fileArray: File[]) => {
     if (!fileArray?.length) return;
 
-    const tempItems = fileArray.map((file, i) => ({
+    const tempItems: VaultItem[] = fileArray.map((file, i) => ({
       id: `temp-${Date.now()}-${i}`,
       url: URL.createObjectURL(file),
-      description: "Saving...",
+      description: 'Saving...',
       tags: [],
       isTemporary: true,
     }));
@@ -272,6 +292,8 @@ const Main = () => {
 
     try {
       const userId = getCurrentUserId();
+      if (!userId) throw new Error('Unauthorized');
+
       const res = await fetch(`${API_BASE_URL}/api/vault/upload`, {
         method: 'POST',
         headers: { 'X-User-ID': userId },
@@ -282,25 +304,25 @@ const Main = () => {
 
       await fetchVaultItems();
     } catch (error) {
-      console.error("Upload error:", error);
+      console.error('Upload error:', error);
       setImages((prev) => prev.filter((img) => !img.isTemporary));
-      alert("Upload failed. Check your Flask terminal for server errors.");
+      alert('Upload failed. Check your Flask terminal for server errors.');
     } finally {
-      if (fileInputRef.current) fileInputRef.current.value = "";
+      if (fileInputRef.current) fileInputRef.current.value = '';
     }
   };
 
-  const handleRemoveImage = async (id, indexToRemove) => {
+  const handleRemoveImage = async (id: VaultItem['id'], indexToRemove: number) => {
     if (String(id).startsWith('temp-')) return;
     try {
       await apiFetch(`/api/vault/${id}`, { method: 'DELETE' });
       setImages((prev) => prev.filter((_, idx) => idx !== indexToRemove));
     } catch (error) {
-      console.error("Delete failed:", error);
+      console.error('Delete failed:', error);
     }
   };
 
-  const handleDescriptionChange = async (id, index, value) => {
+  const handleDescriptionChange = async (id: VaultItem['id'], index: number, value: string) => {
     setImages((prev) =>
       prev.map((img, i) => (i === index ? { ...img, description: value } : img))
     );
@@ -313,11 +335,11 @@ const Main = () => {
         body: JSON.stringify({ description: value }),
       });
     } catch (error) {
-      console.error("Failed to update description:", error);
+      console.error('Failed to update description:', error);
     }
   };
 
-  const handleTagsChange = async (id, tags) => {
+  const handleTagsChange = async (id: VaultItem['id'], tags: string[]) => {
     if (String(id).startsWith('temp-')) return;
 
     setImages((prev) => prev.map((img) => (img.id === id ? { ...img, tags } : img)));
@@ -329,12 +351,12 @@ const Main = () => {
         body: JSON.stringify({ tags }),
       });
     } catch (error) {
-      console.error("Failed to update categories:", error);
+      console.error('Failed to update categories:', error);
       fetchVaultItems();
     }
   };
 
-  const handleMoveImage = async (index, direction) => {
+  const handleMoveImage = async (index: number, direction: 'left' | 'right') => {
     const targetIndex = direction === 'left' ? index - 1 : index + 1;
     if (targetIndex < 0 || targetIndex >= images.length) return;
 
@@ -349,18 +371,18 @@ const Main = () => {
         body: JSON.stringify({ order: updated.map((img) => img.id) }),
       });
     } catch (error) {
-      console.error("Reorder failed:", error);
+      console.error('Reorder failed:', error);
     }
   };
 
   useEffect(() => {
-    const handlePaste = (e) => {
+    const handlePaste = (e: ClipboardEvent) => {
       if (activeTab !== 'vault') return;
       const items = Array.from(e.clipboardData?.items || []);
       const pastedFiles = items
         .filter((item) => item.type.startsWith('image/'))
         .map((item) => item.getAsFile())
-        .filter(Boolean);
+        .filter((file): file is File => file !== null);
 
       if (pastedFiles.length > 0) {
         e.preventDefault();
@@ -374,10 +396,10 @@ const Main = () => {
 
   const fetchCommunityFeed = useCallback(async () => {
     try {
-      const data = await apiFetch('/api/community/feed');
+      const data = await apiFetch<CommunityPost[]>('/api/community/feed');
       setCommunityPosts(data);
     } catch (err) {
-      console.error("Error loading community feed:", err);
+      console.error('Error loading community feed:', err);
     }
   }, []);
 
@@ -387,7 +409,7 @@ const Main = () => {
     }
   }, [activeTab, currentUser, fetchCommunityFeed]);
 
-  const handleCommunityImageSelect = (e) => {
+  const handleCommunityImageSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
       setPostFile(file);
@@ -395,7 +417,7 @@ const Main = () => {
     }
   };
 
-  const handlePublishPost = async (e) => {
+  const handlePublishPost = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!postFile) return;
 
@@ -416,42 +438,45 @@ const Main = () => {
       if (communityInputRef.current) communityInputRef.current.value = '';
       await fetchCommunityFeed();
     } catch (err) {
-      console.error("Failed to publish post:", err);
+      console.error('Failed to publish post:', err);
     } finally {
       setUploadingPost(false);
     }
   };
 
-  const handleDeleteCommunityPost = async (postId) => {
+  const handleDeleteCommunityPost = async (postId: CommunityPost['id']) => {
     try {
       await apiFetch(`/api/community/post/${postId}`, { method: 'DELETE' });
       setCommunityPosts((prev) => prev.filter((post) => post.id !== postId));
     } catch (error) {
-      console.error("Failed to delete community post:", error);
+      console.error('Failed to delete community post:', error);
     }
   };
 
   const fetchWeatherAdvice = async () => {
     setBotLoading(true);
     try {
-      const res = await apiFetch(`/api/weather-advice?city=${encodeURIComponent(botCity)}`);
+      const res = await apiFetch<WeatherAdvice>(
+        `/api/weather-advice?city=${encodeURIComponent(botCity)}`
+      );
       setWeatherData(res);
     } catch (err) {
-      console.error("Failed to fetch weather advice", err);
+      console.error('Failed to fetch weather advice', err);
       setWeatherData({
         city: botCity,
         temperature: 12,
-        condition: "crisp air",
-        advice: "Great weather for a layered chore jacket or sweater.",
-        editorialNote: "A transitional study in weight. Balance clean lines with a heavy chore jacket or relaxed overshirt.",
-        suggestedTag: "Fall"
+        condition: 'crisp air',
+        advice: 'Great weather for a layered chore jacket or sweater.',
+        editorialNote:
+          'A transitional study in weight. Balance clean lines with a heavy chore jacket or relaxed overshirt.',
+        suggestedTag: 'Fall',
       });
     } finally {
       setBotLoading(false);
     }
   };
 
-  const handleAvatarSelect = (e) => {
+  const handleAvatarSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
       setAvatarFile(file);
@@ -459,7 +484,7 @@ const Main = () => {
     }
   };
 
-  const handleSaveProfile = async (e) => {
+  const handleSaveProfile = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setSavingProfile(true);
     setProfileMessage('');
@@ -471,7 +496,7 @@ const Main = () => {
         formData.append('avatar', avatarFile);
       }
 
-      const updatedProfile = await apiFetch('/api/profile', {
+      const updatedProfile = await apiFetch<UserProfileResponse>('/api/profile', {
         method: 'PUT',
         body: formData,
       });
@@ -489,7 +514,7 @@ const Main = () => {
 
       setProfileMessage('Profile updated successfully!');
     } catch (err) {
-      console.error("Failed to save profile:", err);
+      console.error('Failed to save profile:', err);
       setProfileMessage('Failed to update profile. Please try again.');
     } finally {
       setSavingProfile(false);
@@ -502,15 +527,17 @@ const Main = () => {
       localStorage.removeItem('user');
       navigate('/');
     } catch (err) {
-      console.error("Failed to log out:", err);
+      console.error('Failed to log out:', err);
     }
   };
 
-  const navTabs = [
+  const navTabs: { id: ActiveTab; label: string }[] = [
     { id: 'vault', label: 'Your Vault' },
     { id: 'community', label: 'Community Feed' },
     { id: 'recommendations', label: 'Style Bot' },
   ];
+
+  const assetMap = assets as Record<string, string | undefined>;
 
   return (
     <div className="main-page">
@@ -531,7 +558,11 @@ const Main = () => {
                     setActiveTab(tab.id);
                   }}
                 >
-                  <img src={assets[tab.id] || assets.recommendation} alt={tab.label} className="nav-icon" />
+                  <img
+                    src={assetMap[tab.id] || assets.recommendation}
+                    alt={tab.label}
+                    className="nav-icon"
+                  />
                 </a>
               </li>
             ))}
@@ -576,7 +607,7 @@ const Main = () => {
                 <button
                   type="button"
                   className="upload-btn"
-                  onClick={() => fileInputRef.current.click()}
+                  onClick={() => fileInputRef.current?.click()}
                 >
                   Upload Photos
                 </button>
@@ -596,20 +627,32 @@ const Main = () => {
                 if (tagFilter !== 'all' && !itemTags.includes(tagFilter)) return null;
 
                 return (
-                  <div key={item.id} className={`grid-item ${item.isTemporary ? 'item-syncing' : ''}`}>
+                  <div
+                    key={item.id}
+                    className={`grid-item ${item.isTemporary ? 'item-syncing' : ''}`}
+                  >
                     <div className="action-overlay">
                       {index > 0 && !item.isTemporary && (
-                        <button className="action-btn reorder-btn" onClick={() => handleMoveImage(index, 'left')}>
+                        <button
+                          className="action-btn reorder-btn"
+                          onClick={() => handleMoveImage(index, 'left')}
+                        >
                           &#8592;
                         </button>
                       )}
                       {index < images.length - 1 && !item.isTemporary && (
-                        <button className="action-btn reorder-btn" onClick={() => handleMoveImage(index, 'right')}>
+                        <button
+                          className="action-btn reorder-btn"
+                          onClick={() => handleMoveImage(index, 'right')}
+                        >
                           &#8594;
                         </button>
                       )}
                       {!item.isTemporary && (
-                        <button className="action-btn remove-btn" onClick={() => handleRemoveImage(item.id, index)}>
+                        <button
+                          className="action-btn remove-btn"
+                          onClick={() => handleRemoveImage(item.id, index)}
+                        >
                           &times;
                         </button>
                       )}
@@ -631,7 +674,7 @@ const Main = () => {
                         <textarea
                           className="description-input"
                           placeholder="Describe your outfit..."
-                          rows="1"
+                          rows={1}
                           disabled={item.isTemporary}
                           value={item.description || ''}
                           onChange={(e) => handleDescriptionChange(item.id, index, e.target.value)}
@@ -648,7 +691,10 @@ const Main = () => {
                                 className="tag-chip-remove"
                                 title={`Remove ${name}`}
                                 onClick={() =>
-                                  handleTagsChange(item.id, itemTags.filter((t) => t !== name))
+                                  handleTagsChange(
+                                    item.id,
+                                    itemTags.filter((t) => t !== name)
+                                  )
                                 }
                               >
                                 &times;
@@ -695,13 +741,13 @@ const Main = () => {
                   onChange={handleCommunityImageSelect}
                   style={{ display: 'none' }}
                 />
-                
+
                 <textarea
                   className="community-caption-input"
                   placeholder="Share details about your fit..."
                   value={newCaption}
                   onChange={(e) => setNewCaption(e.target.value)}
-                  rows="3"
+                  rows={3}
                 />
               </div>
 
@@ -736,9 +782,14 @@ const Main = () => {
                   <div className="community-user-bar">
                     <div className="community-avatar">
                       {post.avatar_url ? (
-                        <img src={`${API_BASE_URL}${post.avatar_url}`} alt={post.display_name} />
+                        <img
+                          src={`${API_BASE_URL}${post.avatar_url}`}
+                          alt={post.display_name || 'User'}
+                        />
                       ) : (
-                        <span>{post.display_name ? post.display_name.charAt(0).toUpperCase() : 'U'}</span>
+                        <span>
+                          {post.display_name ? post.display_name.charAt(0).toUpperCase() : 'U'}
+                        </span>
                       )}
                     </div>
                     <div className="community-name-tag">
@@ -758,7 +809,16 @@ const Main = () => {
         )}
 
         {activeTab === 'recommendations' && (
-          <div className="recommendations-container" style={{ maxWidth: '800px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '30px' }}>
+          <div
+            className="recommendations-container"
+            style={{
+              maxWidth: '800px',
+              margin: '0 auto',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '30px',
+            }}
+          >
             <header className="vault-header">
               <div className="header-title-group">
                 <h2>Style Bot</h2>
@@ -767,13 +827,19 @@ const Main = () => {
 
             <div className="stylebot-card">
               <h3>Weather-Based Recommendations</h3>
-              <p className="stylebot-subtitle">Enter your city to get real-time outfit advice and editorial styling notes from your vault.</p>
-              
-              <div className="stylebot-input-row" style={{ display: 'flex', gap: '10px', marginTop: '16px' }}>
-                <input 
-                  type="text" 
-                  value={botCity} 
-                  onChange={(e) => setBotCity(e.target.value)} 
+              <p className="stylebot-subtitle">
+                Enter your city to get real-time outfit advice and editorial styling notes from your
+                vault.
+              </p>
+
+              <div
+                className="stylebot-input-row"
+                style={{ display: 'flex', gap: '10px', marginTop: '16px' }}
+              >
+                <input
+                  type="text"
+                  value={botCity}
+                  onChange={(e) => setBotCity(e.target.value)}
                   placeholder="Enter city..."
                   className="stylebot-city-input"
                 />
@@ -784,9 +850,12 @@ const Main = () => {
 
               {weatherData && (
                 <div className="stylebot-result">
-                  <p><strong>{weatherData.city}:</strong> {weatherData.temperature}°C, {weatherData.condition}</p>
+                  <p>
+                    <strong>{weatherData.city}:</strong> {weatherData.temperature}°C,{' '}
+                    {weatherData.condition}
+                  </p>
                   <p className="stylebot-advice">"{weatherData.advice}"</p>
-                  
+
                   {weatherData.editorialNote && (
                     <div className="stylebot-editorial-box">
                       <span className="editorial-label">Editorial Styling Note</span>
@@ -796,11 +865,15 @@ const Main = () => {
 
                   {weatherData.suggestedTag && (
                     <div style={{ marginTop: '16px' }}>
-                      <span className="stylebot-tag-hint">Suggested category: <strong>{weatherData.suggestedTag}</strong></span>
-                      <button 
+                      <span className="stylebot-tag-hint">
+                        Suggested category: <strong>{weatherData.suggestedTag}</strong>
+                      </span>
+                      <button
                         onClick={() => {
-                          setTagFilter(weatherData.suggestedTag);
-                          setActiveTab('vault');
+                          if (weatherData.suggestedTag) {
+                            setTagFilter(weatherData.suggestedTag);
+                            setActiveTab('vault');
+                          }
                         }}
                         className="upload-btn"
                         style={{ marginTop: '10px', width: '100%' }}
@@ -822,10 +895,7 @@ const Main = () => {
             </div>
             <form onSubmit={handleSaveProfile} className="settings-form">
               <div className="avatar-picker-section">
-                <div
-                  className="avatar-circle"
-                  onClick={() => avatarInputRef.current?.click()}
-                >
+                <div className="avatar-circle" onClick={() => avatarInputRef.current?.click()}>
                   {avatarPreview ? (
                     <img src={avatarPreview} alt="Profile" className="avatar-img" />
                   ) : (
